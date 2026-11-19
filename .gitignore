@@ -1,0 +1,26 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Caching and environments
+.pytest_cache/
+.coverage
+htmlcov/
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Large raw datasets (exceeding GitHub limits)
+data/New folder/
+*.zip
+*.tar.gz
+*.tgz
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
