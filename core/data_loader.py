@@ -657,8 +657,14 @@ def load_dataset(choice: str = "enterprise_phoenix", sample_size: Optional[int] 
         else:
             df = generate_phoenix_dataset()
     elif choice == "enron_subset":
-        csv_path = os.path.join(DATA_DIR, "New folder", "enron_emails.csv")
-        if os.path.exists(csv_path):
+        # Check standard data path first, then fallback to New folder
+        candidates = [
+            os.path.join(DATA_DIR, "enron_sample_10k.csv"),
+            os.path.join(DATA_DIR, "enron_emails.csv"),
+            os.path.join(DATA_DIR, "New folder", "enron_emails.csv")
+        ]
+        csv_path = next((p for p in candidates if os.path.exists(p)), None)
+        if csv_path:
             n = sample_size or 3000
             raw_df = pd.read_csv(csv_path, nrows=n)
             rows = []
