@@ -128,11 +128,28 @@ Open your browser at `http://localhost:8501`.
 ## 📂 Project Structure
 ```
 TAG-12/
-├── app.py                     # Streamlit Executive Dashboard
+├── app.py                     # Streamlit Executive Dashboard (Interactive ML Studio included)
 ├── requirements.txt           # Python package dependencies
 ├── README.md                  # Comprehensive Documentation
 ├── static/
 │   └── styles.css             # High-end dark modern executive UI theme
+├── scripts/
+│   └── train_models.py        # Automated retraining & benchmarking of all 4 ML models
+├── notebooks/                 # Unified Student Machine Learning Notebooks
+│   ├── 00_master_anomaly_models_comparison.ipynb # Consolidated benchmark & pipeline
+│   ├── 01_logistic_regression.ipynb             # Logistic Regression Classifier
+│   ├── 02_random_forest.ipynb                   # Random Forest Classifier (50 estimators)
+│   ├── 03_decision_tree.ipynb                   # Decision Tree Classifier
+│   └── 04_knn.ipynb                             # K-Nearest Neighbors Classifier (k=5)
+├── model/                     # Serialized Production Models & Artifacts
+│   ├── __init__.py
+│   ├── trained_models.py      # AnomalyClassifierManager engine (training & inference)
+│   ├── tfidf_vectorizer.joblib   # Fitted n-gram TF-IDF vectorizer
+│   ├── logistic_regression.joblib # Trained Logistic Regression model
+│   ├── random_forest.joblib      # Trained Random Forest model
+│   ├── decision_tree.joblib      # Trained Decision Tree model
+│   ├── knn.joblib                # Trained KNN model
+│   └── model_metrics.joblib      # Serialized benchmark scores & confusion matrices
 ├── core/
 │   ├── __init__.py
 │   ├── data_loader.py         # Multi-corpus ingestion, generation & caching
@@ -141,12 +158,9 @@ TAG-12/
 │   ├── embeddings_similarity.py # TF-IDF + SVD semantic vectors & cosine similarity
 │   ├── topic_discovery.py     # Latent Dirichlet Allocation (LDA) modeling
 │   ├── communication_graph.py # NetworkX graph builder, degree, betweenness & Plotly visualizer
-│   ├── anomaly_detection.py   # Isolation Forest & heuristic anomaly detector
+│   ├── anomaly_detection.py   # Hybrid heuristics, Isolation Forest & Supervised ML detector
 │   ├── hidden_connections.py  # Triadic closure, cross-silo backchannels, mentor detection
 │   └── pipeline.py            # Master 9-stage orchestrator
-├── model/
-│   ├── __init__.py
-│   └── trained_models.py      # Serialization and loading of models
 └── data/
     ├── Cleaned/               # High-speed parquet cache
     └── New folder/            # Raw datasets (Enron, Sinabis, Apache)

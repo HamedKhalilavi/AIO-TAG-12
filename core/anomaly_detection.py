@@ -3,16 +3,35 @@ import numpy as np
 from typing import List, Dict, Any, Optional
 from sklearn.ensemble import IsolationForest
 
+try:
+    from model.trained_models import anomaly_classifier_manager, AnomalyClassifierManager
+except ImportError:
+    import sys
+    import os
+    sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+    from model.trained_models import anomaly_classifier_manager, AnomalyClassifierManager
+
 class AnomalyDetectionEngine:
     """
-    Identifies behavioral, temporal, and semantic anomalies across email exchanges.
+    Identifies behavioral, temporal, semantic, and supervised ML anomalies across email exchanges.
+    Integrates the 4 Machine Learning Classifiers:
+    - Logistic Regression
+    - Random Forest
+    - Decision Tree
+    - K-Nearest Neighbors (KNN)
     """
     def __init__(self):
         self.anomalies: List[Dict[str, Any]] = []
+        self.classifier_manager = anomaly_classifier_manager
 
-    def detect_anomalies(self, df: pd.DataFrame) -> List[Dict[str, Any]]:
+    def detect_anomalies(
+        self,
+        df: pd.DataFrame,
+        use_ml_classifier: bool = True,
+        model_name: str = "Random Forest"
+    ) -> List[Dict[str, Any]]:
         """
-        Executes hybrid heuristic and ML (Isolation Forest) anomaly detection.
+        Executes hybrid heuristic, ML (Isolation Forest), and Supervised Content ML anomaly detection.
         """
         results: List[Dict[str, Any]] = []
 
@@ -64,6 +83,30 @@ class AnomalyDetectionEngine:
             self.anomalies = results
             return results
 
+        # Supervised ML Content Anomaly Detection on unlabeled emails
+        if use_ml_classifier and self.classifier_manager.is_ready() and "body" in df.columns:
+            try:
+                ml_df = self.classifier_manager.predict_dataframe(df, model_name=model_name)
+                flagged = ml_df[ml_df["ml_predicted_anomaly"] == True]
+                for _, row in flagged.head(5).iterrows():
+                    sender = str(row.get("sender_name", row.get("from", "Unknown")))
+                    recip = str(row.get("recipient_names", row.get("to", "Unknown")))
+                    conf = float(row.get("ml_anomaly_confidence", 0.85))
+                    subj = str(row.get("subject", "Suspicious Communication"))
+
+                    results.append({
+                        "id": len(results) + 1,
+                        "title": f"ML Alert: {sender} -> {recip}",
+                        "reason": f"Flagged by {model_name} model ({subj})",
+                        "score": round(conf, 2),
+                        "sample_count": 1,
+                        "sender": sender,
+                        "recipient": recip,
+                        "details": f"Content-based anomaly detected with confidence {conf*100:.1f}%."
+                    })
+            except Exception:
+                pass
+
         # Heuristic & Statistical Discovery on general datasets (Sinabis, Enron, or Uploads)
         # 1. Late night detector
         if "hour" in df.columns:
@@ -99,7 +142,7 @@ class AnomalyDetectionEngine:
 
         # 3. Isolation Forest on user interaction metrics
         person_stats = df.groupby("from").agg(
-            msg_count=("message_id", "count"),
+            msg_count=("message_id", "count") if "message_id" in df.columns else ("to", "count"),
             unique_recips=("to", "nunique")
         ).reset_index()
 
