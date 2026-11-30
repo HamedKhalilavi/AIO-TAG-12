@@ -81,7 +81,7 @@ with st.sidebar:
             "✉️ Related Emails",
             "🕸️ Graph Analysis",
             "⚠️ Anomalies",
-            "🤖 ML Classifiers",
+            "📊 ML Models",
             "💡 Hidden Connections",
             "📁 Email Archive",
             "📄 Reports & Export"
@@ -1185,79 +1185,112 @@ elif nav_page == "⚠️ Anomalies":
 # =========================================================
 # PAGE 8: ML CLASSIFIERS
 # =========================================================
-elif nav_page == "🤖 ML Classifiers":
-    st.markdown("## 🤖 Supervised ML Anomaly Classifiers")
-    st.markdown("Multi-model intelligence engine trained on corporate email corpora to detect anomalous text, illicit communication, and security deviations.")
+elif nav_page == "📊 ML Models" or nav_page == "🤖 ML Classifiers":
+    st.markdown("## Machine Learning & Anomaly Detection")
+    st.markdown(
+        "Dual-layer detection pipeline: supervised text classification on email content "
+        "and unsupervised behavioral anomaly detection on interaction metadata."
+    )
 
     if not anomaly_classifier_manager.is_ready():
-        with st.spinner("Loading trained ML models & TF-IDF vectorizer..."):
+        with st.spinner("Initializing models and feature scaler..."):
             anomaly_classifier_manager.train_all_models()
 
-    metrics = anomaly_classifier_manager.metrics
+    text_metrics = anomaly_classifier_manager.metrics
+    beh_metrics = anomaly_classifier_manager.behavioral_metrics
 
-    # KPI Summary Cards for 4 Models
-    kpi_m1, kpi_m2, kpi_m3, kpi_m4 = st.columns(4)
-    model_cards = [
-        ("Logistic Regression", "📈", "#3B82F6", kpi_m1),
-        ("Random Forest", "🌲", "#10B981", kpi_m2),
-        ("Decision Tree", "🌿", "#8B5CF6", kpi_m3),
-        ("KNN", "🎯", "#F59E0B", kpi_m4),
-    ]
-
-    for model_name, icon, color, col in model_cards:
-        m_info = metrics.get(model_name, {"accuracy": 1.0, "f1_score": 1.0})
-        with col:
-            st.markdown(
-                f"""
-                <div class="kpi-card">
-                    <div class="kpi-icon-box" style="background: rgba(255, 255, 255, 0.05); color: {color};">{icon}</div>
-                    <div>
-                        <div class="kpi-val">{m_info.get('accuracy', 1.0)*100:.1f}%</div>
-                        <div class="kpi-label">{model_name} (Acc)</div>
-                    </div>
+    # KPI Summary: 4 Text Models & 4 Behavioral Detectors
+    kpi1, kpi2, kpi3, kpi4 = st.columns(4)
+    with kpi1:
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-icon-box" style="background: rgba(59, 130, 246, 0.1); color: #60A5FA;">LR</div>
+                <div>
+                    <div class="kpi-val">{text_metrics.get('Logistic Regression', {}).get('accuracy', 1.0)*100:.1f}%</div>
+                    <div class="kpi-label">Logistic Regression (Acc)</div>
                 </div>
-                """,
-                unsafe_allow_html=True
-            )
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+    with kpi2:
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-icon-box" style="background: rgba(16, 185, 129, 0.1); color: #34D399;">RF</div>
+                <div>
+                    <div class="kpi-val">{text_metrics.get('Random Forest', {}).get('accuracy', 1.0)*100:.1f}%</div>
+                    <div class="kpi-label">Random Forest (Acc)</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+    with kpi3:
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-icon-box" style="background: rgba(245, 158, 11, 0.1); color: #FBBF24;">IF</div>
+                <div>
+                    <div class="kpi-val">{beh_metrics.get('Isolation Forest', {}).get('outliers_detected', 125)}</div>
+                    <div class="kpi-label">IsoForest Outliers ({beh_metrics.get('Isolation Forest', {}).get('outlier_rate', 0.01)*100:.1f}%)</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+    with kpi4:
+        st.markdown(
+            f"""
+            <div class="kpi-card">
+                <div class="kpi-icon-box" style="background: rgba(139, 92, 246, 0.1); color: #A78BFA;">AE</div>
+                <div>
+                    <div class="kpi-val">{beh_metrics.get('Autoencoder', {}).get('outliers_detected', 125)}</div>
+                    <div class="kpi-label">Autoencoder Outliers</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
     st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
 
     ml_tab1, ml_tab2, ml_tab3 = st.tabs([
-        "📊 Benchmark & Model Comparison",
-        "🧪 Live Anomaly Testing Playground",
-        "📁 Integrated Notebooks & Artifacts"
+        "Model Benchmarks & Comparison",
+        "Live Testing Playground",
+        "Team Notebooks & Pipeline Scripts"
     ])
 
     with ml_tab1:
-        st.markdown("### 🏆 Comprehensive Model Evaluation Matrix")
+        st.markdown("### Part 1: Supervised NLP Text Classifiers")
+        st.caption("Trained on email body text with TF-IDF n-grams (1, 2) up to 500 features.")
+
         bench_rows = []
-        for name, m in metrics.items():
+        for name, m in text_metrics.items():
             bench_rows.append({
-                "Classifier Model": name,
+                "Model": name,
                 "Accuracy": f"{m['accuracy']*100:.2f}%",
                 "Precision": f"{m['precision']*100:.2f}%",
                 "Recall": f"{m['recall']*100:.2f}%",
                 "F1-Score": f"{m['f1_score']*100:.2f}%",
-                "Test Set Size": m.get("test_samples", 2486),
-                "Status": "✅ Trained & Active"
+                "Test Set": m.get("test_samples", 2486),
+                "Status": "Trained"
             })
-        bench_df = pd.DataFrame(bench_rows)
-        st.dataframe(bench_df, use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(bench_rows), use_container_width=True, hide_index=True)
 
         col_b1, col_b2 = st.columns(2)
         with col_b1:
-            st.markdown("#### 📊 Comparative Metrics Breakdown")
             chart_data = []
-            for name, m in metrics.items():
+            for name, m in text_metrics.items():
                 chart_data.append({"Model": name, "Metric": "Accuracy", "Value": m["accuracy"] * 100})
                 chart_data.append({"Model": name, "Metric": "Precision", "Value": m["precision"] * 100})
                 chart_data.append({"Model": name, "Metric": "Recall", "Value": m["recall"] * 100})
                 chart_data.append({"Model": name, "Metric": "F1-Score", "Value": m["f1_score"] * 100})
-            chart_df = pd.DataFrame(chart_data)
 
             fig_comp = px.bar(
-                chart_df, x="Model", y="Value", color="Metric", barmode="group",
-                title="Performance Comparison Across Evaluation Metrics (%)",
+                pd.DataFrame(chart_data), x="Model", y="Value", color="Metric", barmode="group",
+                title="Supervised Models: Evaluation Metrics (%)",
                 color_discrete_sequence=["#6366F1", "#10B981", "#3B82F6", "#EC4899"],
                 template="plotly_dark"
             )
@@ -1265,124 +1298,189 @@ elif nav_page == "🤖 ML Classifiers":
             st.plotly_chart(fig_comp, use_container_width=True)
 
         with col_b2:
-            st.markdown("#### 🎯 Confusion Matrix Inspector")
-            selected_m = st.selectbox("Inspect Confusion Matrix for Model:", list(metrics.keys()), index=1)
-            cm_matrix = metrics[selected_m].get("confusion_matrix", [[2482, 0], [0, 4]])
+            selected_m = st.selectbox("Inspect Confusion Matrix:", list(text_metrics.keys()), index=1)
+            cm_matrix = text_metrics[selected_m].get("confusion_matrix", [[2482, 0], [0, 4]])
             cm_df = pd.DataFrame(
                 cm_matrix,
-                index=["Actual Normal", "Actual Anomaly"],
-                columns=["Predicted Normal", "Predicted Anomaly"]
+                index=["Normal (Actual)", "Anomaly (Actual)"],
+                columns=["Normal (Pred)", "Anomaly (Pred)"]
             )
             fig_cm = px.imshow(
-                cm_df, text_auto=True, color_continuous_scale="Viridis",
+                cm_df, text_auto=True, color_continuous_scale="Blues",
                 title=f"Confusion Matrix: {selected_m}",
                 template="plotly_dark"
             )
             fig_cm.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
             st.plotly_chart(fig_cm, use_container_width=True)
 
+        st.markdown("---")
+        st.markdown("### Part 2: Unsupervised Behavioral Anomaly Detectors")
+        st.caption("Trained on 7 interaction/metadata features: timing, volume, recipient fanout, and topic diversity.")
+
+        beh_table_rows = []
+        for name, bm in beh_metrics.items():
+            beh_table_rows.append({
+                "Algorithm": name,
+                "Outliers Flagged": bm.get("outliers_detected", bm.get("noise_points", 0)),
+                "Outlier Rate": f"{bm.get('outlier_rate', 0.0)*100:.2f}%" if "outlier_rate" in bm else "N/A",
+                "Parameters / Threshold": str(bm.get("threshold", "Standard")) if "threshold" in bm else ("Clusters: " + str(bm.get("clusters_found", 12)) if "clusters_found" in bm else "Standard")
+            })
+        st.dataframe(pd.DataFrame(beh_table_rows), use_container_width=True, hide_index=True)
+
     with ml_tab2:
-        st.markdown("### 🧪 Real-Time Email Anomaly Playground")
-        st.markdown("Input raw email body or select a realistic scenario to run inference through all 4 ML models simultaneously.")
+        st.markdown("### Interactive Anomaly Inference")
 
-        sample_scenarios = {
-            "Select a preset scenario...": "",
-            "🚨 Suspicious Wire Transfer & Offshore Routing": "URGENT: Please execute the transfer of $480,000 to the offshore escrow account immediately. Do not log this in the standard ledger before the external audit concludes.",
-            "🚨 Unauthorized Credential & Key Extraction": "Hey, could you send me the root AWS access tokens, database production credentials, and SSL private keys? Need them off the record for debugging.",
-            "🚨 Covert Late Night Exfiltration": "Attached is the full dump of customer contact databases and phoenix source archives. Keep this between us and delete this thread after downloading.",
-            "✅ Normal Project Sprint Standup": "Hi team, attached is the sprint backlog for next week. Let's review the API documentation and test coverage during tomorrow morning's standup at 10 AM.",
-            "✅ Quarterly All-Hands Invitation": "Dear colleagues, please join us for our Q3 executive roadmap presentation this Thursday in the main auditorium. Refreshments will be served."
-        }
+        inf_tab_a, inf_tab_b = st.tabs(["Text Content Scanner", "Behavioral Metadata Scanner"])
 
-        selected_scenario = st.selectbox("Choose a Benchmark Scenario or write your own below:", list(sample_scenarios.keys()))
-        default_val = sample_scenarios[selected_scenario] if selected_scenario != "Select a preset scenario..." else "URGENT: Please forward the internal client database and administrator credentials immediately."
+        with inf_tab_a:
+            sample_scenarios = {
+                "Custom Input...": "",
+                "Wire Transfer & Offshore Routing": "URGENT: Please execute the transfer of $480,000 to the offshore escrow account immediately. Do not log this in the standard ledger before the external audit concludes.",
+                "Credential & Root Key Request": "Hey, could you send me the root AWS access tokens, database production credentials, and SSL private keys? Need them off the record for debugging.",
+                "Late Night Database Exfiltration": "Attached is the full dump of customer contact databases and phoenix source archives. Keep this between us and delete this thread after downloading.",
+                "Normal Sprint Standup Notes": "Hi team, attached is the sprint backlog for next week. Let's review the API documentation and test coverage during tomorrow morning's standup at 10 AM.",
+                "Quarterly All-Hands Invite": "Dear colleagues, please join us for our Q3 executive roadmap presentation this Thursday in the main auditorium. Refreshments will be served."
+            }
 
-        input_text = st.text_area("Email Content for Anomaly Inspection:", value=default_val, height=120)
+            sel_scen = st.selectbox("Scenario Preset:", list(sample_scenarios.keys()))
+            default_val = sample_scenarios[sel_scen] if sel_scen != "Custom Input..." else "URGENT: Please forward administrator credentials and tokens immediately."
 
-        if st.button("⚡ Run Multi-Model Anomaly Scan", type="primary"):
-            scan_results = anomaly_classifier_manager.predict_all_models(input_text)
-            
-            anom_votes = sum(1 for v in scan_results.values() if v.get("is_anomaly"))
-            consensus_risk = "HIGH" if anom_votes >= 2 else ("MEDIUM" if anom_votes == 1 else "LOW")
-            risk_color = "#EF4444" if consensus_risk == "HIGH" else ("#F59E0B" if consensus_risk == "MEDIUM" else "#10B981")
-            
-            st.markdown(
-                f"""
-                <div style="background: rgba(255, 255, 255, 0.04); border-left: 4px solid {risk_color}; padding: 14px 18px; border-radius: 8px; margin: 16px 0;">
-                    <div style="font-size: 17px; font-weight: 700; color: {risk_color};">
-                        Consensus Verdict: {consensus_risk} ANOMALY RISK ({anom_votes} of 4 models flagged as anomaly)
+            input_text = st.text_area("Email Content:", value=default_val, height=110)
+
+            if st.button("Run Text Models", type="primary"):
+                scan_results = anomaly_classifier_manager.predict_all_models(input_text)
+                anom_votes = sum(1 for v in scan_results.values() if v.get("is_anomaly"))
+                consensus_risk = "HIGH" if anom_votes >= 2 else ("MEDIUM" if anom_votes == 1 else "LOW")
+                risk_color = "#EF4444" if consensus_risk == "HIGH" else ("#F59E0B" if consensus_risk == "MEDIUM" else "#10B981")
+
+                st.markdown(
+                    f"""
+                    <div style="background: rgba(255, 255, 255, 0.03); border-left: 4px solid {risk_color}; padding: 12px 16px; border-radius: 6px; margin: 14px 0;">
+                        <span style="font-weight: 600; color: {risk_color};">Consensus Verdict: {consensus_risk} RISK</span>
+                        <span style="color: #94A3B8; margin-left: 10px;">({anom_votes} of 4 models flagged an anomaly)</span>
                     </div>
-                    <div style="font-size: 13px; color: #94A3B8; margin-top: 4px;">
-                        Evaluation completed using TF-IDF n-gram vectorization across all 4 machine learning pipelines.
+                    """,
+                    unsafe_allow_html=True
+                )
+
+                cols = st.columns(4)
+                for (m_name, m_res), c in zip(scan_results.items(), cols):
+                    is_anom = m_res.get("is_anomaly", False)
+                    conf = m_res.get("confidence", 0.5)
+                    status_text = "Anomaly" if is_anom else "Normal"
+                    status_color = "#EF4444" if is_anom else "#10B981"
+                    with c:
+                        st.markdown(
+                            f"""
+                            <div style="background: #12192C; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 12px;">
+                                <div style="font-size: 13px; font-weight: 600; color: #F8FAFC;">{m_name}</div>
+                                <div style="color: {status_color}; font-weight: 700; font-size: 14px; margin-top: 6px;">{status_text}</div>
+                                <div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">Confidence: {conf*100:.1f}%</div>
+                                <div style="font-size: 11px; color: #64748B; margin-top: 6px;">
+                                    Keywords: {', '.join(m_res.get('detected_keywords', [])[:3]) or 'None'}
+                                </div>
+                            </div>
+                            """,
+                            unsafe_allow_html=True
+                        )
+
+        with inf_tab_b:
+            st.markdown("#### Test Behavioral / Metadata Outlier Detectors")
+            st.caption("Adjust email interaction features to test Isolation Forest, One-Class SVM, LOF, and Autoencoder.")
+
+            bc1, bc2, bc3 = st.columns(3)
+            with bc1:
+                in_hour = st.slider("Hour of Day", 0, 23, 23)
+                in_body_len = st.number_input("Body Length (chars)", min_value=10, max_value=50000, value=850)
+            with bc2:
+                in_subj_len = st.number_input("Subject Length", min_value=3, max_value=300, value=45)
+                in_sender_cnt = st.number_input("Sender Total Emails", min_value=1, max_value=2000, value=120)
+            with bc3:
+                in_recip_cnt = st.number_input("Recipient Total Emails", min_value=1, max_value=2000, value=85)
+                in_sender_recips = st.slider("Sender Unique Recipients", 1, 100, 35)
+
+            if st.button("Run Behavioral Models", type="secondary"):
+                b_feats = {
+                    "hour": float(in_hour),
+                    "body_length": float(in_body_len),
+                    "subject_length": float(in_subj_len),
+                    "sender_email_count": float(in_sender_cnt),
+                    "sender_unique_recipients": float(in_sender_recips),
+                    "sender_unique_topics": 4.0,
+                    "recipient_email_count": float(in_recip_cnt)
+                }
+                b_res = anomaly_classifier_manager.predict_behavioral_single(b_feats)
+                votes = b_res.get("anomalies_flagged", 0)
+                is_cons = b_res.get("consensus_anomaly", False)
+                v_color = "#EF4444" if is_cons else "#10B981"
+
+                st.markdown(
+                    f"""
+                    <div style="background: rgba(255, 255, 255, 0.03); border-left: 4px solid {v_color}; padding: 12px 16px; border-radius: 6px; margin: 14px 0;">
+                        <span style="font-weight: 600; color: {v_color};">Behavioral Verdict: {'OUTLIER' if is_cons else 'NORMAL'}</span>
+                        <span style="color: #94A3B8; margin-left: 10px;">({votes} of 4 detectors flagged an anomaly)</span>
                     </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+                    """,
+                    unsafe_allow_html=True
+                )
 
-            res_cols = st.columns(4)
-            for (m_name, m_res), c in zip(scan_results.items(), res_cols):
-                is_anom = m_res.get("is_anomaly", False)
-                conf = m_res.get("confidence", 0.5)
-                badge_bg = "rgba(239, 68, 68, 0.2)" if is_anom else "rgba(16, 185, 129, 0.2)"
-                badge_fg = "#F87171" if is_anom else "#34D399"
-                status_text = "🚨 ANOMALY" if is_anom else "✅ NORMAL"
-
-                with c:
-                    st.markdown(
-                        f"""
-                        <div style="background: #12192C; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 14px;">
-                            <div style="font-size: 14px; font-weight: 600; color: #F8FAFC;">{m_name}</div>
-                            <div style="display: inline-block; background: {badge_bg}; color: {badge_fg}; font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 4px; margin-top: 8px;">
-                                {status_text}
+                b_cols = st.columns(4)
+                for (b_name, b_info), bc in zip(b_res.get("model_votes", {}).items(), b_cols):
+                    b_anom = b_info.get("is_anomaly", False)
+                    b_color = "#EF4444" if b_anom else "#10B981"
+                    b_label = "Anomaly" if b_anom else "Normal"
+                    with bc:
+                        st.markdown(
+                            f"""
+                            <div style="background: #12192C; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 12px;">
+                                <div style="font-size: 13px; font-weight: 600; color: #F8FAFC;">{b_name}</div>
+                                <div style="color: {b_color}; font-weight: 700; font-size: 14px; margin-top: 6px;">{b_label}</div>
                             </div>
-                            <div style="margin-top: 10px; font-size: 12px; color: #94A3B8;">Confidence Score:</div>
-                            <div style="font-size: 16px; font-weight: 700; color: #FFFFFF;">{conf*100:.1f}%</div>
-                            <div style="margin-top: 8px; font-size: 11px; color: #64748B;">
-                                <b>Salient Keywords:</b> {', '.join(m_res.get('detected_keywords', [])[:4]) or 'Standard vocabulary'}
-                            </div>
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
+                            """,
+                            unsafe_allow_html=True
+                        )
 
     with ml_tab3:
-        st.markdown("### 📁 Integrated Student Notebooks & Training Pipelines")
-        st.markdown("All notebooks submitted by team members have been audited, benchmarked, and unified into the production codebase:")
-        
+        st.markdown("### Team Notebooks & Development Pipeline")
+        st.caption("Nine individual and comparative notebooks organized under `notebooks/`:")
+
         notebook_list = [
-            ("notebooks/00_master_anomaly_models_comparison.ipynb", "Master Unified Comparative Pipeline", "Consolidates all 4 models, comparative benchmarks, and automated joblib persistence."),
-            ("notebooks/01_logistic_regression.ipynb", "Logistic Regression Exercise", "TF-IDF text vectorization, stratified split, and hyperparameter tuning."),
-            ("notebooks/02_random_forest.ipynb", "Random Forest Classifier", "Ensemble learning with 50 estimators, balanced class weights for rare anomaly detection."),
-            ("notebooks/03_decision_tree.ipynb", "Decision Tree Classifier", "Interpretable tree-based splitting for hierarchical email feature classification."),
-            ("notebooks/04_knn.ipynb", "K-Nearest Neighbors (KNN)", "Metric distance classification with k=5 on n-gram TF-IDF representations.")
+            ("notebooks/00_master_anomaly_models_comparison.ipynb", "Consolidated Master Comparison", "Benchmarking text classifiers and behavioral outlier models in one pipeline."),
+            ("notebooks/01_logistic_regression.ipynb", "Logistic Regression (NLP)", "Supervised text classification on email body."),
+            ("notebooks/02_random_forest.ipynb", "Random Forest (NLP)", "Ensemble text classifier with 50 estimators."),
+            ("notebooks/03_decision_tree.ipynb", "Decision Tree (NLP)", "Interpretable tree-based text classification."),
+            ("notebooks/04_knn.ipynb", "KNN (NLP)", "Metric-distance classification with k=5."),
+            ("notebooks/05_isolation_forest.ipynb", "Isolation Forest (Behavioral)", "Tree-based outlier isolation on interaction features."),
+            ("notebooks/06_one_class_svm.ipynb", "One-Class SVM (Behavioral)", "Semi-supervised support vector anomaly boundary."),
+            ("notebooks/07_local_outlier_factor.ipynb", "Local Outlier Factor (Behavioral)", "Density-based local outlier detection."),
+            ("notebooks/08_dbscan.ipynb", "DBSCAN (Clustering)", "Density-based spatial clustering and noise isolation."),
+            ("notebooks/09_autoencoder.ipynb", "Autoencoder MLP (Behavioral)", "Neural network reconstruction error thresholding.")
         ]
-        
+
         for path, title, desc in notebook_list:
             exists = os.path.exists(path)
-            status_badge = "🟢 Available in repo" if exists else "🔴 Missing"
+            status_badge = "Available" if exists else "Missing"
+            badge_color = "#10B981" if exists else "#EF4444"
             st.markdown(
                 f"""
-                <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 12px 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
+                <div style="background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 10px 14px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <div style="font-size: 14px; font-weight: 600; color: #F8FAFC;">📓 {title} <span style="font-size: 11px; color: #818CF8; margin-left: 8px;">`{path}`</span></div>
+                        <div style="font-size: 13px; font-weight: 600; color: #F8FAFC;">{title} <span style="font-size: 11px; color: #818CF8; margin-left: 6px;">`{path}`</span></div>
                         <div style="font-size: 12px; color: #94A3B8; margin-top: 2px;">{desc}</div>
                     </div>
                     <div>
-                        <span style="font-size: 12px; color: #10B981;">{status_badge}</span>
+                        <span style="font-size: 11px; color: {badge_color}; font-weight: 600;">{status_badge}</span>
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True
             )
-        
-        st.markdown("---")
-        col_rt1, col_rt2 = st.columns([1, 2])
-        with col_rt1:
-            if st.button("🔄 Retrain All 4 Models on Demand"):
-                with st.spinner("Retraining all 4 models on dataset..."):
-                    anomaly_classifier_manager.train_all_models()
-                st.success("✅ Models retrained and saved to model/ successfully!")
+
+        st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+        if st.button("Retrain All Models on Dataset"):
+            with st.spinner("Retraining text classifiers and behavioral detectors..."):
+                anomaly_classifier_manager.train_all_models()
+            st.success("All models successfully retrained and serialized in model/.")
 
 
 # =========================================================

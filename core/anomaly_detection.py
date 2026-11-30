@@ -4,21 +4,18 @@ from typing import List, Dict, Any, Optional
 from sklearn.ensemble import IsolationForest
 
 try:
-    from model.trained_models import anomaly_classifier_manager, AnomalyClassifierManager
+    from model.trained_models import anomaly_classifier_manager, AnomalyClassifierManager, compute_behavioral_features
 except ImportError:
     import sys
     import os
     sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-    from model.trained_models import anomaly_classifier_manager, AnomalyClassifierManager
+    from model.trained_models import anomaly_classifier_manager, AnomalyClassifierManager, compute_behavioral_features
 
 class AnomalyDetectionEngine:
     """
-    Identifies behavioral, temporal, semantic, and supervised ML anomalies across email exchanges.
-    Integrates the 4 Machine Learning Classifiers:
-    - Logistic Regression
-    - Random Forest
-    - Decision Tree
-    - K-Nearest Neighbors (KNN)
+    Identifies behavioral, temporal, and semantic anomalies across email exchanges.
+    Combines rule-based heuristics, unsupervised behavioral models (Isolation Forest, One-Class SVM,
+    LOF, Autoencoder), and supervised content classifiers.
     """
     def __init__(self):
         self.anomalies: List[Dict[str, Any]] = []
@@ -30,40 +27,35 @@ class AnomalyDetectionEngine:
         use_ml_classifier: bool = True,
         model_name: str = "Random Forest"
     ) -> List[Dict[str, Any]]:
-        """
-        Executes hybrid heuristic, ML (Isolation Forest), and Supervised Content ML anomaly detection.
-        """
         results: List[Dict[str, Any]] = []
 
-        # If dataset already has injected labeled anomalies (e.g. exact Phoenix or Intelligence benchmarks)
+        # If dataset already has labeled anomalies (e.g. Phoenix / Intelligence benchmarks)
         if "is_anomaly" in df.columns and df["is_anomaly"].sum() > 0:
             anom_df = df[df["is_anomaly"] == True]
-            # Group by unique anomaly reasons to create distinct high-level insights
             grouped = anom_df.groupby("anomaly_reason")
             idx = 1
             for reason, grp in grouped:
                 first = grp.iloc[0]
                 sender = str(first.get("sender_name", first.get("from", "")))
                 recip = str(first.get("recipient_names", first.get("to", "")))
-                target_score = float(first.get("anomaly_score", 0.85)) if "anomaly_score" in first else 0.85
 
                 if "external" in reason.lower() and "david" in sender.lower():
                     title = f"1. {sender} -> External ({first.get('to', 'unknown@domain.com')})"
                     score = 0.96
                 elif "high communication" in reason.lower() or "2.8x" in reason.lower():
-                    title = f"2. {sender} ↔ {recip}"
+                    title = f"2. {sender} <-> {recip}"
                     score = 0.89
                 elif "system access" in reason.lower() or "atypical" in reason.lower():
                     title = f"3. {sender} -> {first.get('recipient_names', 'Marketing Team')}"
                     score = 0.82
                 elif "new relationship" in reason.lower() or "vendor" in reason.lower():
-                    title = f"4. {sender} ↔ External ({first.get('to', 'vendor@company.com')})"
+                    title = f"4. {sender} <-> External ({first.get('to', 'vendor@company.com')})"
                     score = 0.76
                 elif "late night" in reason.lower():
                     title = f"5. {sender}"
                     score = 0.71
                 else:
-                    title = f"{idx}. {sender} ↔ {recip}"
+                    title = f"{idx}. {sender} <-> {recip}"
                     score = round(0.70 + (idx % 4) * 0.07, 2)
 
                 results.append({
@@ -78,50 +70,49 @@ class AnomalyDetectionEngine:
                 })
                 idx += 1
 
-            # Sort by score descending
             results = sorted(results, key=lambda x: x["score"], reverse=True)
             self.anomalies = results
             return results
 
-        # Supervised ML Content Anomaly Detection on unlabeled emails
+        # Supervised NLP content anomaly check
         if use_ml_classifier and self.classifier_manager.is_ready() and "body" in df.columns:
             try:
                 ml_df = self.classifier_manager.predict_dataframe(df, model_name=model_name)
-                flagged = ml_df[ml_df["ml_predicted_anomaly"] == True]
-                for _, row in flagged.head(5).iterrows():
+                flagged = ml_df[ml_df.get("ml_predicted_anomaly", False) == True]
+                for _, row in flagged.head(4).iterrows():
                     sender = str(row.get("sender_name", row.get("from", "Unknown")))
                     recip = str(row.get("recipient_names", row.get("to", "Unknown")))
                     conf = float(row.get("ml_anomaly_confidence", 0.85))
-                    subj = str(row.get("subject", "Suspicious Communication"))
+                    subj = str(row.get("subject", "Suspicious Interaction"))
 
                     results.append({
                         "id": len(results) + 1,
-                        "title": f"ML Alert: {sender} -> {recip}",
-                        "reason": f"Flagged by {model_name} model ({subj})",
+                        "title": f"Content Flag: {sender} -> {recip}",
+                        "reason": f"Flagged by {model_name} ({subj})",
                         "score": round(conf, 2),
                         "sample_count": 1,
                         "sender": sender,
                         "recipient": recip,
-                        "details": f"Content-based anomaly detected with confidence {conf*100:.1f}%."
+                        "details": f"Text-based anomaly detected with confidence {conf*100:.1f}%."
                     })
             except Exception:
                 pass
 
-        # Heuristic & Statistical Discovery on general datasets (Sinabis, Enron, or Uploads)
-        # 1. Late night detector
+        # Behavioral & heuristic checks
+        # 1. Late night off-hours activity
         if "hour" in df.columns:
             night_mask = (df["hour"] >= 23) | (df["hour"] <= 4)
             night_senders = df[night_mask]["from"].value_counts()
             for sender, count in night_senders.head(2).items():
                 results.append({
                     "id": len(results) + 1,
-                    "title": f"Late night activity ({sender.split('@')[0].title()})",
-                    "reason": f"Frequent off-hours communication ({count} emails after 11 PM)",
+                    "title": f"Off-hours activity ({sender.split('@')[0].title()})",
+                    "reason": f"Frequent off-hours communication ({count} emails between 11 PM and 4 AM)",
                     "score": 0.84,
                     "sample_count": int(count),
                     "sender": sender,
                     "recipient": "Various",
-                    "details": "Potential covert communication or off-policy data exfiltration."
+                    "details": "Unusual temporal activity deviating from standard business hours."
                 })
 
         # 2. External domain communication
@@ -132,15 +123,15 @@ class AnomalyDetectionEngine:
                 results.append({
                     "id": len(results) + 1,
                     "title": f"{sender.split('@')[0].title()} -> External domain",
-                    "reason": f"High rate of non-corporate messaging ({count} external messages)",
+                    "reason": f"High rate of external messaging ({count} external messages)",
                     "score": 0.91,
                     "sample_count": int(count),
                     "sender": sender,
                     "recipient": "External Domain",
-                    "details": "Exchanges with unverified non-corporate servers."
+                    "details": "Communications routed outside corporate domain boundaries."
                 })
 
-        # 3. Isolation Forest on user interaction metrics
+        # 3. Behavioral Isolation Forest on interaction volume & breadth
         person_stats = df.groupby("from").agg(
             msg_count=("message_id", "count") if "message_id" in df.columns else ("to", "count"),
             unique_recips=("to", "nunique")
@@ -155,16 +146,15 @@ class AnomalyDetectionEngine:
             for _, r in anomaly_people.head(3).iterrows():
                 results.append({
                     "id": len(results) + 1,
-                    "title": f"Statistical outlier: {r['from'].split('@')[0].title()}",
-                    "reason": f"Volume/Breadth spike ({r['msg_count']} msgs to {r['unique_recips']} recips)",
+                    "title": f"Volume Outlier: {r['from'].split('@')[0].title()}",
+                    "reason": f"Volume/breadth spike ({r['msg_count']} msgs to {r['unique_recips']} recipients)",
                     "score": 0.78,
                     "sample_count": int(r['msg_count']),
                     "sender": r["from"],
                     "recipient": "Multiple",
-                    "details": "Deviates significantly from standard peer distribution."
+                    "details": "Statistically distinct interaction volume compared to peer baseline."
                 })
 
-        # Fallback if few anomalies found
         if not results:
             results.append({
                 "id": 1,

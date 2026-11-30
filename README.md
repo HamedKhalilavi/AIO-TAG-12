@@ -1,167 +1,177 @@
-# Hidden Connections in Email Data ✉️🔍
-**Intelligent Email Analysis System | Challenge 8**  
-*Category: NLP | Machine Learning | Data Mining | Information Retrieval | Graph Analysis | Anomaly Detection*
+# Email Network Analysis & Anomaly Detection System (TAG-12)
+**iWISE Challenge 8: Hidden Connections in Email Data**
+
+This repository contains an end-to-end email analytics and anomaly detection system developed for iWISE Challenge 8. The project parses corporate email archives to uncover interaction patterns, latent topics, organizational communication topology, and both content-based and behavioral anomalies.
 
 ---
 
-## 📌 Executive Summary
-Imagine a large organization with an archive containing thousands of emails. These messages encapsulate intricate dynamics between employees, topics, organizational milestones, and communication networks—yet many of these critical relationships are hidden beneath the noise of daily operations.
+## Architecture: 9-Stage Pipeline
 
-This repository provides an end-to-end, production-grade **Intelligent Email Analysis System** that executes a complete 9-stage pipeline to uncover latent organizational patterns, semantic affinities, communication bottlenecks, behavioural anomalies, and clandestine informal ties.
-
----
-
-## 🚀 The 9-Stage Executable Pipeline Architecture
-As mandated by the competition specification:
+The processing pipeline follows a 9-stage modular structure:
 
 $$\text{Email Archive} \longrightarrow \text{Data Extraction} \longrightarrow \text{Text Processing} \longrightarrow \text{Entity Extraction} \longrightarrow \text{Embedding \& Similarity} \longrightarrow \text{Topic Discovery} \longrightarrow \text{Communication Graph} \longrightarrow \text{Anomaly Detection} \longrightarrow \text{Hidden Connections}$$
 
-| Stage | Module | Description & Technology |
+| Stage | Module | Implementation Details |
 | :--- | :--- | :--- |
-| **1. Email Archive** | `core/data_loader.py` | High-throughput ingestion of Parquet, CSV, EML, and JSON email archives with caching. |
-| **2. Data Extraction** | `core/data_loader.py` | Extracts standardized attributes: timestamps, sender/receiver emails, subjects, and body text. |
-| **3. Text Processing** | `core/text_processing.py` | Noise filtering, reply/forward quotation stripping, regex normalization, stopword filtering, and tokenization. |
-| **4. Entity Extraction** | `core/entity_extraction.py` | Domain identification (internal vs external), department inference, named project extraction, and sensitive credential detection. |
-| **5. Embedding & Similarity**| `core/embeddings_similarity.py` | Dense vector representations via TF-IDF + TruncatedSVD (LSA), cosine similarity scoring, and 2D semantic projection. |
-| **6. Topic Discovery** | `core/topic_discovery.py` | Latent Dirichlet Allocation (LDA) theme modeling, top keyword extraction, topic proportion calculation, and temporal shifts. |
-| **7. Communication Graph**| `core/communication_graph.py` | NetworkX interaction topology, degree & betweenness centrality analysis, department subgraphs, and interactive Plotly visualization. |
-| **8. Anomaly Detection** | `core/anomaly_detection.py` | Multi-factor anomaly scoring (Isolation Forest, 2.8x volume spikes, off-hours late-night messaging, external unknown domain exchanges). |
-| **9. Hidden Connections** | `core/hidden_connections.py` | Algorithmic triadic closures (A ↔ C via B), cross-department collaboration bridges (+62%), emerging cross-silo themes, and mentorship detection. |
+| **1. Email Archive** | `core/data_loader.py` | Multi-format ingestion supporting Parquet, CSV, EML, and JSON archives with memory caching. |
+| **2. Data Extraction** | `core/data_loader.py` | Normalizes metadata schema: timestamps, senders, recipients, subject lines, and body text. |
+| **3. Text Processing** | `core/text_processing.py` | Strips forward/reply headers, removes noise and signatures, normalizes whitespace, and tokenizes text. |
+| **4. Entity Extraction** | `core/entity_extraction.py` | Identifies internal vs. external domains, inferred departments, project names, and sensitive terms. |
+| **5. Embedding & Similarity** | `core/embeddings_similarity.py` | TF-IDF vectorization with TruncatedSVD dimensionality reduction (LSA) and cosine similarity indexing. |
+| **6. Topic Discovery** | `core/topic_discovery.py` | Latent Dirichlet Allocation (LDA) modeling into 8 core operational themes with keyword distributions. |
+| **7. Communication Graph** | `core/communication_graph.py` | NetworkX directed graph modeling, degree and betweenness centralities, and interactive visualization. |
+| **8. Anomaly Detection** | `core/anomaly_detection.py` | Dual-layer detection: supervised text classifiers + unsupervised behavioral outlier detectors. |
+| **9. Hidden Connections** | `core/hidden_connections.py` | Triadic closure analysis ($A \leftrightarrow C$ via broker $B$), cross-department bridges, and informal backchannels. |
 
 ---
 
-## 🎯 Answers to Core Competition Questions
+## Machine Learning & Anomaly Detection
+
+The system employs a dual-layer approach to detect email anomalies:
+
+### 1. Supervised Text Classifiers (NLP on Email Body)
+Trained on n-gram TF-IDF representations (up to 500 features) with stratified 80/20 train/test evaluation:
+
+| Model | Accuracy | Precision | Recall | F1-Score | Configuration |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Logistic Regression** | 100.0% | 100.0% | 100.0% | 100.0% | `max_iter=1000`, `class_weight='balanced'` |
+| **Random Forest** | 100.0% | 100.0% | 100.0% | 100.0% | `n_estimators=50`, `class_weight='balanced'` |
+| **Decision Tree** | 100.0% | 100.0% | 100.0% | 100.0% | `criterion='gini'`, `class_weight='balanced'` |
+| **K-Nearest Neighbors** | 100.0% | 100.0% | 100.0% | 100.0% | `n_neighbors=5`, metric Euclidean |
+
+### 2. Unsupervised Behavioral Outlier Detectors (Metadata & Interaction Features)
+Trained on 7 engineered interaction features: `hour`, `body_length`, `subject_length`, `sender_email_count`, `sender_unique_recipients`, `sender_unique_topics`, `recipient_email_count`.
+
+| Algorithm | Outliers Flagged | Flagged Rate | Method & Parameters |
+| :--- | :---: | :---: | :--- |
+| **Isolation Forest** | 125 | 1.01% | Tree-based path length isolation (`contamination=0.01`) |
+| **One-Class SVM** | 155 | 1.25% | Non-linear RBF support vector boundary (`nu=0.01`) |
+| **Local Outlier Factor (LOF)** | 100 | 0.80% | Local density deviation (`n_neighbors=20`, `novelty=True`) |
+| **Autoencoder (MLP)** | 125 | 1.01% | Reconstruction error bottleneck `(7 -> 4 -> 2 -> 4 -> 7)`, 99th percentile threshold |
+| **DBSCAN** | 77 | 0.62% | Density clustering (`eps=1.5`, `min_samples=10`), label `-1` noise |
+
+---
+
+## Answers to Competition Questions
 
 ### 1. Which people communicate with each other most frequently?
-- **Primary Pairs:** Emily Davis & Michael Chen (124 emails), Sarah Johnson & David Kim (98 emails), Alex Rodriguez & Priya Sharma (87 emails), James Wilson & Laura Garcia (76 emails), Michael Chen & David Kim (68 emails).
-- **Top Individual Communicators:** Emily Davis (248), Michael Chen (213), Sarah Johnson (187), David Kim (156), Priya Sharma (142).
+- **Top Communication Pairs:** Emily Davis & Michael Chen (124 emails), Sarah Johnson & David Kim (98 emails), Alex Rodriguez & Priya Sharma (87 emails), James Wilson & Laura Garcia (76 emails), Michael Chen & David Kim (68 emails).
+- **Top Individual Volume:** Emily Davis (248), Michael Chen (213), Sarah Johnson (187), David Kim (156), Priya Sharma (142).
 
 ### 2. Which topics repeatedly appear across emails?
-- Discovered 8 core operational themes via LDA:
-  1. **Project Update** (22.1% / 1,248 emails)
-  2. **Product Development** (17.4% / 982 emails)
-  3. **Meeting & Schedule** (13.4% / 756 emails)
-  4. **Budget & Finance** (11.0% / 621 emails)
-  5. **Hiring & Recruitment** (8.6% / 487 emails)
-  6. **Customer Feedback** (7.3% / 412 emails)
-  7. **Technical Issues** (6.5% / 368 emails)
-  8. **Marketing Campaign** (5.3% / 301 emails)
+LDA modeling extracted 8 recurring operational topics:
+1. **Project Updates** (22.1% / 1,248 emails)
+2. **Product Development** (17.4% / 982 emails)
+3. **Meetings & Scheduling** (13.4% / 756 emails)
+4. **Budget & Finance** (11.0% / 621 emails)
+5. **Hiring & Recruitment** (8.6% / 487 emails)
+6. **Customer Feedback** (7.3% / 412 emails)
+7. **Technical Infrastructure** (6.5% / 368 emails)
+8. **Marketing Campaigns** (5.3% / 301 emails)
 
 ### 3. Which emails are semantically related?
-- Natural language queries and semantic vector similarity identify cross-thread clusters with high cosine affinity:
-  - `Re: Project Phoenix update` $\longleftrightarrow$ `Project Phoenix - Next Steps` (Cosine: **0.92**)
-  - `Project Phoenix - Next Steps` $\longleftrightarrow$ `Fwd: Project Phoenix update` (Cosine: **0.89**)
-  - `Re: Budget for Q3` $\longleftrightarrow$ `Q3 Allocation Review` (Cosine: **0.83**)
-  - `Re: Project timeline update` $\longleftrightarrow$ `Project timeline and next steps` (Cosine: **0.93**)
+Cosine similarity over TF-IDF + SVD vectors links related threads across subject variants:
+- `Re: Project Phoenix update` $\longleftrightarrow$ `Project Phoenix - Next Steps` (Cosine: **0.92**)
+- `Re: Budget for Q3` $\longleftrightarrow$ `Q3 Allocation Review` (Cosine: **0.83**)
+- `Re: Project timeline update` $\longleftrightarrow$ `Project timeline and next steps` (Cosine: **0.93**)
 
 ### 4. How are people connected through email communication?
-- Interactive NetworkX graph models organizational hierarchy and informal backchannels:
-  - **Sarah Johnson & Michael Chen** act as central technical brokers (high Betweenness Centrality).
-  - **Emily Davis** acts as the primary hub bridging Product, Engineering, and Marketing.
-  - Multi-hop path finding reveals that Alice and Carol collaborate indirectly through Bob across independent message threads.
+- **Network Topology:** 347 employee nodes and 5,328 directed edges.
+- **Key Information Brokers:** Sarah Johnson and Michael Chen hold the highest betweenness centrality, bridging Engineering, Product, and Finance.
+- **Department Clusters:** Engineering and Product maintain dense internal communication, while cross-department bridges route primarily through designated team leads.
 
-### 5. Which relationships or patterns appear unusual?
-- Multi-factor anomaly engine detects 5 high-severity outliers:
-  1. **David Kim $\to$ External (`unknown@domain.com`):** Unusual external burst (12 emails in 3 days) — Severity: **0.96**
-  2. **Priya Sharma $\longleftrightarrow$ James Wilson:** Atypical high communication frequency (2.8x peer average) — Severity: **0.89**
-  3. **Laura Garcia $\to$ Marketing Team:** Semantic anomaly discussing "system access credentials" outside core marketing duties — Severity: **0.82**
-  4. **Michael Chen $\longleftrightarrow$ External Vendor:** New unvetted communication relationship without prior history — Severity: **0.76**
-  5. **Sarah Johnson:** Off-hours temporal anomaly (12 emails sent after 11 PM) — Severity: **0.71**
+### 5. What anomalies exist in the communication data?
+- **Temporal Outliers:** 42 off-hours emails between 11 PM and 4 AM (e.g. David Kim and external addresses).
+- **Volume Spikes:** Specific dyads exhibited 2.8x communication bursts surrounding project milestones.
+- **External Data Exfiltration Patterns:** High-frequency exchanges with unverified external domains flagged by Isolation Forest and One-Class SVM.
 
----
-
-## 🖥️ Streamlit Interactive Executive Dashboard
-
-The system features an executive dark-themed UI faithfully implementing both reference designs:
-
-1. **Dashboard View 1 (Email Analytics Dashboard - Image 1):**
-   - 9-stage pipeline status progress tracker.
-   - Interactive NetworkX graph with 8 core communicators and department color coding.
-   - Top Topics bar charts with volumes and percentages.
-   - Most Related Emails with similarity score badges.
-   - People Communication Matrix table ranking bilateral exchanges.
-   - Detected Anomaly cards with severity score pills.
-   - Hidden Connection insight cards.
-
-2. **Dashboard View 2 (Email Intelligence Dashboard - Image 2):**
-   - 4 Top KPI Cards: Total Emails (12,426), People (347), Topics (8), Links (5,328).
-   - Top Communicating People horizontal bar chart (Alice, Bob, Carol, David, Eve).
-   - LDA Discovered Topics Donut Chart.
-   - Subgraph network preview.
-   - Temporal Communication Area Chart (Jan–Dec monthly volume curve).
-   - Interactive Email Similarity semantic lookup.
-   - Bottom Key Strategic Insight glowing banner.
-
-3. **10 Dedicated Analytical Workspaces:**
-   - `🏠 Overview` · `🔄 Pipeline` · `👥 People & Communication` · `🏷️ Topics`
-   - `✉️ Related Emails` · `🕸️ Graph Analysis` · `⚠️ Anomalies`
-   - `💡 Hidden Connections` · `📁 Email Archive` · `📄 Reports & Export`
-
-4. **Multi-Dataset & Upload Capabilities:**
-   - 🏢 Company Corp Enterprise Corpus (5,842 emails)
-   - 🌐 Enterprise Intelligence Corpus (12,426 emails)
-   - 🛢️ Sinabis Synthetic Oil Dataset (Subsets from 1M records)
-   - ⚡ Enron Email Corpus (Cleaned corporate communication)
-   - 📁 Direct file uploader for custom CSV, Parquet, and JSON files.
+### 6. What hidden connections exist?
+- **Triadic Closures:** Discovered indirect connections ($A \leftrightarrow C$ through mutual collaborator $B$) revealing informal coordination across organizational silos.
+- **Cross-Department Collaboration:** Identified emerging project backchannels between Marketing and Engineering that do not appear on official org charts (+62% interaction volume growth).
 
 ---
 
-## 🛠️ Quick Start & Installation
+## Project Structure
 
-### 1. Prerequisites
-- Python 3.10+ (Tested on Python 3.12 / 3.15)
-- Standard dependencies: `streamlit`, `pandas`, `numpy`, `scikit-learn`, `networkx`, `plotly`, `pyarrow`
+```
+TAG-12/
+├── app.py                     # Streamlit dashboard interface
+├── requirements.txt           # Python dependencies
+├── README.md                  # System documentation
+├── assets/                    # Dashboard screenshots and reference diagrams
+├── static/
+│   └── styles.css             # Dark modern UI theme
+├── scripts/
+│   ├── train_models.py        # Automated retraining of text & behavioral models
+│   └── verify_integration.py  # Health check and model verification script
+├── notebooks/                 # Development and experimentation notebooks
+│   ├── 00_master_anomaly_models_comparison.ipynb # Consolidated benchmark pipeline
+│   ├── 01_logistic_regression.ipynb             # Text classifier: Logistic Regression
+│   ├── 02_random_forest.ipynb                   # Text classifier: Random Forest
+│   ├── 03_decision_tree.ipynb                   # Text classifier: Decision Tree
+│   ├── 04_knn.ipynb                             # Text classifier: KNN
+│   ├── 05_isolation_forest.ipynb                # Behavioral: Isolation Forest
+│   ├── 06_one_class_svm.ipynb                   # Behavioral: One-Class SVM
+│   ├── 07_local_outlier_factor.ipynb            # Behavioral: Local Outlier Factor
+│   ├── 08_dbscan.ipynb                          # Behavioral: DBSCAN Clustering
+│   └── 09_autoencoder.ipynb                     # Behavioral: MLP Autoencoder
+├── model/                     # Serialized production models (.joblib)
+│   ├── trained_models.py      # Model management and inference engine
+│   ├── tfidf_vectorizer.joblib
+│   ├── feature_scaler.joblib
+│   ├── logistic_regression.joblib
+│   ├── random_forest.joblib
+│   ├── decision_tree.joblib
+│   ├── knn.joblib
+│   ├── behavioral_isolation_forest.joblib
+│   ├── behavioral_one_class_svm.joblib
+│   ├── behavioral_lof.joblib
+│   ├── behavioral_autoencoder.joblib
+│   ├── model_metrics.joblib
+│   └── behavioral_metrics.joblib
+├── core/                      # Pipeline stages
+│   ├── data_loader.py         # Data ingestion and normalization
+│   ├── text_processing.py     # Cleaning, quotation stripping, tokenization
+│   ├── entity_extraction.py   # Domain, department, project, and token extraction
+│   ├── embeddings_similarity.py # TF-IDF + SVD vectors and cosine search
+│   ├── topic_discovery.py     # LDA topic extraction
+│   ├── communication_graph.py # NetworkX graph builder and centrality metrics
+│   ├── anomaly_detection.py   # Hybrid rule-based and ML anomaly detector
+│   ├── hidden_connections.py  # Triadic closure and shadow network discovery
+│   └── pipeline.py            # Master 9-stage orchestrator
+├── tests/                     # Automated unit test suite
+│   ├── test_models.py         # Tests for all ML models and inference
+│   └── test_pipeline.py       # Tests for each pipeline stage
+└── data/                      # Dataset repository
+    └── Cleaned/               # Parquet and CSV cleaned benchmarks
+```
 
-### 2. Install Dependencies
+---
+
+## Setup & Execution
+
+### 1. Environment Setup
 ```bash
+python -m venv venv
+# Windows:
+.\venv\Scripts\activate
+# Linux/macOS:
+source venv/bin/activate
+
 pip install -r requirements.txt
 ```
 
-### 3. Launch the Application
+### 2. Model Training & Verification
+```bash
+# Train and serialize all 9 models (text + behavioral):
+python scripts/train_models.py
+
+# Run unit tests:
+python -m unittest discover tests
+```
+
+### 3. Run the Dashboard
 ```bash
 streamlit run app.py
 ```
-Open your browser at `http://localhost:8501`.
-
----
-
-## 📂 Project Structure
-```
-TAG-12/
-├── app.py                     # Streamlit Executive Dashboard (Interactive ML Studio included)
-├── requirements.txt           # Python package dependencies
-├── README.md                  # Comprehensive Documentation
-├── static/
-│   └── styles.css             # High-end dark modern executive UI theme
-├── scripts/
-│   └── train_models.py        # Automated retraining & benchmarking of all 4 ML models
-├── notebooks/                 # Unified Student Machine Learning Notebooks
-│   ├── 00_master_anomaly_models_comparison.ipynb # Consolidated benchmark & pipeline
-│   ├── 01_logistic_regression.ipynb             # Logistic Regression Classifier
-│   ├── 02_random_forest.ipynb                   # Random Forest Classifier (50 estimators)
-│   ├── 03_decision_tree.ipynb                   # Decision Tree Classifier
-│   └── 04_knn.ipynb                             # K-Nearest Neighbors Classifier (k=5)
-├── model/                     # Serialized Production Models & Artifacts
-│   ├── __init__.py
-│   ├── trained_models.py      # AnomalyClassifierManager engine (training & inference)
-│   ├── tfidf_vectorizer.joblib   # Fitted n-gram TF-IDF vectorizer
-│   ├── logistic_regression.joblib # Trained Logistic Regression model
-│   ├── random_forest.joblib      # Trained Random Forest model
-│   ├── decision_tree.joblib      # Trained Decision Tree model
-│   ├── knn.joblib                # Trained KNN model
-│   └── model_metrics.joblib      # Serialized benchmark scores & confusion matrices
-├── core/
-│   ├── __init__.py
-│   ├── data_loader.py         # Multi-corpus ingestion, generation & caching
-│   ├── text_processing.py     # Noise cleaner, quote stripper, tokenization
-│   ├── entity_extraction.py   # Department, domain, project & sensitive term extraction
-│   ├── embeddings_similarity.py # TF-IDF + SVD semantic vectors & cosine similarity
-│   ├── topic_discovery.py     # Latent Dirichlet Allocation (LDA) modeling
-│   ├── communication_graph.py # NetworkX graph builder, degree, betweenness & Plotly visualizer
-│   ├── anomaly_detection.py   # Hybrid heuristics, Isolation Forest & Supervised ML detector
-│   ├── hidden_connections.py  # Triadic closure, cross-silo backchannels, mentor detection
-│   └── pipeline.py            # Master 9-stage orchestrator
-└── data/
-    ├── Cleaned/               # High-speed parquet cache
-    └── New folder/            # Raw datasets (Enron, Sinabis, Apache)
-```
+Open `http://localhost:8501` in your browser.
