@@ -1,41 +1,47 @@
-import os
-import sys
+"""Verify the bundled public archive and the main dashboard workflow."""
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
+from pathlib import Path
+
+import pandas as pd
+from streamlit.testing.v1 import AppTest
+
 
 def main():
-    print("=== Checking files in notebooks/ ===")
-    for f in sorted(os.listdir(os.path.join(PROJECT_ROOT, "notebooks"))):
-        sz = os.path.getsize(os.path.join(PROJECT_ROOT, "notebooks", f))
-        print(f"  notebooks/{f} ({sz:,} bytes)")
+    app = Path(__file__).resolve().parents[1] / "app.py"
+    test = AppTest.from_file(str(app), default_timeout=120).run()
+    assert not test.exception, test.exception
+    assert int(test.metric[0].value.replace(",", "")) > 0
+    for page in ("People & Network", "Topics", "Related Emails", "Anomalies", "Archive", "Pipeline"):
+        test.radio[0].set_value(page).run()
+        assert not test.exception, (page, test.exception)
+    test.radio[0].set_value("Related Emails").run()
+    test.text_input(key="related-query").set_value("energy trading").run()
+    assert not test.exception and test.dataframe, test.exception
+    test.radio[0].set_value("People & Network").run()
+    assert any("Recipient department matched for 18" in item.value for item in test.caption)
+    directory = app.parent / "data" / "enron_departments.csv"
+    test.file_uploader(key="department-file").set_value(("verified-directory.csv", directory.read_bytes(), "text/csv"))
+    test.text_input(key="department-source").set_value("U.S. Senate hearing, May 15, 2002")
+    attach = next(button for button in test.button if button.label == "Attach directory")
+    attach.click().run()
+    assert not test.exception and not test.error, (test.exception, test.error)
+    assert any("Recipient department matched for 18" in item.value for item in test.caption)
 
-    print("\n=== Checking files in model/ ===")
-    for f in sorted(os.listdir(os.path.join(PROJECT_ROOT, "model"))):
-        sz = os.path.getsize(os.path.join(PROJECT_ROOT, "model", f))
-        print(f"  model/{f} ({sz:,} bytes)")
+    test.radio[0].set_value("Overview").run()
+    archive = app.parent / "data" / "enron_sample_10k.csv"
+    real_subset = pd.read_csv(archive, nrows=100).to_parquet()
+    test.file_uploader[0].set_value(("enron-verified.parquet", real_subset, "application/octet-stream"))
+    test.text_input(key="archive-source").set_value("Enron upload verification")
+    test.checkbox(key="archive-verified").check()
+    submit = next(button for button in test.button if button.label == "Analyze archive")
+    submit.click().run()
+    assert not test.exception and not test.error, (test.exception, test.error)
+    assert 0 < int(test.metric[0].value.replace(",", "")) <= 100
+    clear = next(button for button in test.button if button.label == "Clear current analysis")
+    clear.click().run()
+    assert not test.exception and not test.metric
+    print("Default archive, seven views, email search, verified department and real Parquet uploads, and session reset verified.")
 
-    from model.trained_models import anomaly_classifier_manager
-    print("\nIs AnomalyClassifierManager ready?", anomaly_classifier_manager.is_ready())
-    print("Loaded text models:", list(anomaly_classifier_manager.text_models.keys()))
-    print("Loaded behavioral models:", list(anomaly_classifier_manager.behavioral_models.keys()))
-
-    text_metrics = anomaly_classifier_manager.metrics
-    print("\nText Classifier Metrics:")
-    for name, m in text_metrics.items():
-        print(f"  {name:20s}: Acc={m['accuracy']*100:.1f}%, Prec={m['precision']*100:.1f}%, Rec={m['recall']*100:.1f}%, F1={m['f1_score']*100:.1f}%")
-
-    beh_metrics = anomaly_classifier_manager.behavioral_metrics
-    print("\nBehavioral Anomaly Metrics:")
-    for name, m in beh_metrics.items():
-        print(f"  {name:22s}: {m}")
-
-    from core.anomaly_detection import AnomalyDetectionEngine
-    engine = AnomalyDetectionEngine()
-    print("\nAnomalyDetectionEngine initialized successfully!")
-
-    print("\nAll verification checks passed successfully!")
 
 if __name__ == "__main__":
     main()

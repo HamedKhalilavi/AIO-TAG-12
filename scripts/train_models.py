@@ -1,39 +1,52 @@
-import os
+"""Run the same chronological model evaluation used by the dashboard."""
+
+import argparse
+import json
 import sys
+from pathlib import Path
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
+import pandas as pd
 
-from model.trained_models import anomaly_classifier_manager
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from core.data_loader import load_dataset, normalize_archive, read_archive, validate_source
+from model.trained_models import evaluate_archive, evaluate_reviewed_labels
+
 
 def main():
-    print("Training models on dataset...")
-    metrics_pkg = anomaly_classifier_manager.train_all_models()
-    text_metrics = metrics_pkg.get("text_models", {})
-    beh_metrics = metrics_pkg.get("behavioral_models", {})
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, help="Local CSV, Parquet, or JSON with real email.")
+    parser.add_argument("--source", help="Provenance of the custom archive, included in the report.")
+    parser.add_argument("--reviewed-labels", type=Path, help="CSV with reviewed message_id and is_anomaly.")
+    args = parser.parse_args()
+    if args.archive and not (args.source or "").strip():
+        parser.error("--archive requires --source.")
 
-    print("\n=== Supervised Text Classifiers ===")
-    for model_name, m in text_metrics.items():
-        print(f"\nModel: {model_name}")
-        print(f"  Accuracy:  {m['accuracy']*100:.2f}%")
-        print(f"  Precision: {m['precision']*100:.2f}%")
-        print(f"  Recall:    {m['recall']*100:.2f}%")
-        print(f"  F1-Score:  {m['f1_score']*100:.2f}%")
-        print(f"  Confusion Matrix: {m['confusion_matrix']}")
+    try:
+        if args.archive:
+            validate_source(args.source)
+            df = normalize_archive(read_archive(args.archive, args.archive.name))
+        else:
+            df = load_dataset()
+        evaluation = evaluate_archive(df)
+        report = {
+            "source": args.source if args.archive else "Enron Email Corpus · public research sample",
+            "ingestion": df.attrs["ingestion"],
+            "partitions": json.loads(evaluation.partitions.to_json(orient="records", date_format="iso")),
+            "rows_excluded_for_overlap": evaluation.overlap_rows,
+            "models": evaluation.metrics,
+            "status": evaluation.status or "Temporal outlier evaluation completed.",
+        }
+        if args.reviewed_labels:
+            labels = pd.read_csv(args.reviewed_labels, dtype="string")
+            report["reviewed_label_metrics"] = evaluate_reviewed_labels(evaluation, labels)
+    except (OSError, ValueError, TypeError) as exc:
+        parser.exit(2, f"{exc}\n")
 
-    print("\n=== Behavioral Anomaly Detectors ===")
-    for model_name, m in beh_metrics.items():
-        print(f"\nModel: {model_name}")
-        for k, v in m.items():
-            print(f"  {k}: {v}")
+    print(json.dumps(report, indent=2, ensure_ascii=True))
+    return 0 if evaluation.metrics else 2
 
-    print("\nSaved artifacts in model/ directory:")
-    model_dir = os.path.join(PROJECT_ROOT, "model")
-    for f in sorted(os.listdir(model_dir)):
-        if f.endswith(".joblib"):
-            sz = os.path.getsize(os.path.join(model_dir, f))
-            print(f"  - model/{f} ({sz:,} bytes)")
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

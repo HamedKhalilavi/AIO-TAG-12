@@ -1,0 +1,4 @@
+email,department,valid_from,valid_until
+christian.yoder@enron.com,Enron Legal Department,2000-07-01,2002-02-01
+richard.sanders@enron.com,Enron Legal Department,2000-12-01,2002-05-16
+b..sanders@enron.com,Enron Legal Department,2000-12-01,2002-05-16

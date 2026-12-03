@@ -13,8 +13,11 @@ env/
 venv/
 ENV/
 
-# Large raw datasets (exceeding GitHub limits)
+# Local archives, private exports, and generated model files
 data/New folder/
+/data/private/
+/model/*.joblib
+/.streamlit/secrets.toml
 *.zip
 *.tar.gz
 *.tgz

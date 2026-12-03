@@ -1,120 +1,69 @@
 import numpy as np
 import pandas as pd
-from typing import List, Dict, Tuple, Optional
-from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.decomposition import TruncatedSVD
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from core.text_processing import VECTORIZER_TOKEN_PATTERN, english_stop_words
+
+
 class SemanticEmbeddingEngine:
-    """
-    Computes text embeddings and semantic similarity scores across email archives.
-    """
+    """Search the current archive's subject and body text."""
+
     def __init__(self, n_components: int = 64):
         self.n_components = n_components
-        self.vectorizer = TfidfVectorizer(max_features=2500, stop_words="english", ngram_range=(1, 2))
-        self.svd = TruncatedSVD(n_components=n_components, random_state=42)
-        self.embeddings: Optional[np.ndarray] = None
-        self.df: Optional[pd.DataFrame] = None
+        self.vectorizer = TfidfVectorizer(
+            max_features=2500, stop_words=sorted(english_stop_words()),
+            token_pattern=VECTORIZER_TOKEN_PATTERN, ngram_range=(1, 2),
+        )
+        self.svd = None
+        self.embeddings = None
+        self.df = None
 
     def fit_transform(self, df: pd.DataFrame, text_column: str = "subject_and_body") -> np.ndarray:
-        """
-        Fits TF-IDF and SVD on email texts to generate normalized dense embeddings.
-        """
         self.df = df
-        if text_column not in df.columns:
-            texts = (df["subject"].fillna("") + " " + df["body"].fillna("")).tolist()
+        self.svd = None
+        texts = df.get(text_column, df["subject"].fillna("") + " " + df["body"].fillna(""))
+        try:
+            matrix = self.vectorizer.fit_transform(texts.fillna(""))
+        except ValueError as exc:
+            if "empty vocabulary" not in str(exc).lower():
+                raise
+            self.embeddings = np.zeros((len(df), 0))
+            return self.embeddings
+
+        components = min(self.n_components, matrix.shape[1] - 1, matrix.shape[0] - 1)
+        if components > 1:
+            self.svd = TruncatedSVD(n_components=components, random_state=42)
+            vectors = self.svd.fit_transform(matrix)
         else:
-            texts = df[text_column].fillna("").tolist()
-
-        tfidf_matrix = self.vectorizer.fit_transform(texts)
-
-        # Handle cases where n_features is smaller than n_components
-        actual_comp = min(self.n_components, tfidf_matrix.shape[1] - 1)
-        if actual_comp > 1:
-            self.svd = TruncatedSVD(n_components=actual_comp, random_state=42)
-            dense_vectors = self.svd.fit_transform(tfidf_matrix)
-        else:
-            dense_vectors = tfidf_matrix.toarray()
-
-        # Normalize L2 norm
-        norms = np.linalg.norm(dense_vectors, axis=1, keepdims=True)
-        norms[norms == 0] = 1.0
-        self.embeddings = dense_vectors / norms
+            vectors = matrix.toarray()
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        self.embeddings = vectors / np.where(norms > 0, norms, 1)
         return self.embeddings
 
-    def get_most_related_emails(self, email_idx: int = 0, top_k: int = 5) -> List[Dict]:
-        """
-        Returns top-k most semantically similar emails for a given index.
-        """
-        if self.embeddings is None or self.df is None or len(self.df) == 0:
-            return []
-
-        target_vec = self.embeddings[email_idx].reshape(1, -1)
-        sims = cosine_similarity(target_vec, self.embeddings)[0]
-
-        # Exclude self
-        indices = np.argsort(sims)[::-1]
-        results = []
-        for idx in indices:
-            if idx == email_idx:
-                continue
-            row = self.df.iloc[idx]
-            results.append({
-                "index": int(idx),
-                "message_id": row.get("message_id", f"msg-{idx}"),
-                "subject": str(row.get("subject", "No Subject")),
-                "from": str(row.get("from", "")),
-                "to": str(row.get("to", "")),
-                "sender_name": str(row.get("sender_name", "")),
-                "topic": str(row.get("topic", "")),
-                "similarity": round(float(sims[idx]), 2),
-                "snippet": str(row.get("body", ""))[:120]
-            })
-            if len(results) >= top_k:
-                break
-        return results
-
-    def search_by_query(self, query: str, top_k: int = 5) -> List[Dict]:
-        """
-        Embeds a text query and finds nearest emails in semantic space.
-        """
-        if self.embeddings is None or self.df is None:
-            return []
-
-        q_tfidf = self.vectorizer.transform([query])
-        if hasattr(self.svd, "components_"):
-            q_vec = self.svd.transform(q_tfidf)
+    def _matches(self, vector: np.ndarray, top_k: int, exclude: int = -1) -> list[dict]:
+        similarities = cosine_similarity(vector, self.embeddings)[0]
+        ranked = np.argsort(-similarities, kind="stable")
+        matches = [index for index in ranked if index != exclude and similarities[index] > 0.01]
+        rows = self.df.iloc[matches[:top_k]][["subject", "from", "to"]].copy()
+        if "topic" in self.df:
+            rows["topic"] = self.df.loc[rows.index, "topic"]
         else:
-            q_vec = q_tfidf.toarray()
+            rows["topic"] = pd.NA
+        rows["similarity"] = similarities[matches[:top_k]].round(3)
+        return rows.to_dict(orient="records")
 
-        norm = np.linalg.norm(q_vec)
-        if norm > 0:
-            q_vec = q_vec / norm
+    def get_most_related_emails(self, email_idx: int = 0, top_k: int = 5) -> list[dict]:
+        if self.embeddings is None or self.embeddings.shape[1] == 0:
+            return []
+        return self._matches(self.embeddings[email_idx:email_idx + 1], top_k, exclude=email_idx)
 
-        sims = cosine_similarity(q_vec, self.embeddings)[0]
-        indices = np.argsort(sims)[::-1][:top_k]
-
-        results = []
-        for idx in indices:
-            row = self.df.iloc[idx]
-            results.append({
-                "index": int(idx),
-                "message_id": row.get("message_id", f"msg-{idx}"),
-                "subject": str(row.get("subject", "No Subject")),
-                "from": str(row.get("from", "")),
-                "to": str(row.get("to", "")),
-                "sender_name": str(row.get("sender_name", "")),
-                "topic": str(row.get("topic", "")),
-                "similarity": round(float(sims[idx]), 2),
-                "snippet": str(row.get("body", ""))[:120]
-            })
-        return results
-
-    def get_2d_projection(self) -> np.ndarray:
-        """
-        Projects high-dim embeddings into 2D space for visualization.
-        """
-        if self.embeddings is None:
-            return np.zeros((0, 2))
-        svd2 = TruncatedSVD(n_components=2, random_state=42)
-        return svd2.fit_transform(self.embeddings)
+    def search_by_query(self, query: str, top_k: int = 5) -> list[dict]:
+        if self.embeddings is None or self.embeddings.shape[1] == 0:
+            return []
+        sparse_query = self.vectorizer.transform([query])
+        if sparse_query.nnz == 0:
+            return []
+        vector = sparse_query.toarray() if self.svd is None else self.svd.transform(sparse_query)
+        return self._matches(vector, top_k)

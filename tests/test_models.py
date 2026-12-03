@@ -1,75 +1,49 @@
 import unittest
-import os
-import sys
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
+from core.data_loader import load_dataset
+from model.trained_models import (
+    MODELS,
+    REPLY_PREFIX,
+    TARGET_ALERT_RATE,
+    chronological_partitions,
+    evaluate_archive,
+)
 
-from model.trained_models import anomaly_classifier_manager
 
 class TestAnomalyModels(unittest.TestCase):
-    """
-    Unit tests covering both supervised text classifiers and unsupervised
-    behavioral anomaly detectors.
-    """
+    @classmethod
+    def setUpClass(cls):
+        cls.df = load_dataset()
+        cls.evaluation = evaluate_archive(cls.df)
 
-    def setUp(self):
-        if not anomaly_classifier_manager.is_ready():
-            anomaly_classifier_manager.train_all_models()
+    def test_partitions_are_chronological_without_shared_subjects(self):
+        rows, purged = chronological_partitions(self.df)
+        partitions = [rows.loc[rows["partition"].eq(i)] for i in range(3)]
+        self.assertGreater(purged, 0)
+        keys = []
+        for index, part in enumerate(partitions):
+            if index:
+                self.assertLess(partitions[index - 1]["date"].max(), part["date"].min())
+            subject = part["subject"].str.replace(REPLY_PREFIX, "", regex=True)
+            keys.append(set(subject.str.lower().str.replace(r"\s+", " ", regex=True).str.strip()) - {""})
+        self.assertFalse(keys[0] & keys[1])
+        self.assertFalse(keys[0] & keys[2])
+        self.assertFalse(keys[1] & keys[2])
 
-    def test_text_models_loaded(self):
-        self.assertTrue(anomaly_classifier_manager.is_ready(), "Model manager should be ready.")
-        expected_models = ["Logistic Regression", "Random Forest", "Decision Tree", "KNN"]
-        for m in expected_models:
-            self.assertIn(m, anomaly_classifier_manager.text_models, f"Model {m} must be loaded.")
+    def test_models_use_test_period_and_calibrate_alert_rate(self):
+        result = self.evaluation
+        self.assertEqual(tuple(result.metrics), MODELS)
+        dates = result.partitions.set_index("Period")
+        self.assertGreaterEqual(result.alerts["date"].min(), dates.at["Test", "First (UTC)"])
+        for name, metrics in result.metrics.items():
+            self.assertLessEqual(metrics["calibration_alert_rate"], TARGET_ALERT_RATE)
+            self.assertEqual(metrics["test_messages"], dates.at["Test", "Messages"])
+            self.assertEqual(metrics["test_alerts"], result.alerts["model"].eq(name).sum())
+            self.assertAlmostEqual(metrics["test_alert_rate"], metrics["test_alerts"] / metrics["test_messages"])
+            self.assertNotIn("accuracy", metrics)
 
-    def test_behavioral_models_loaded(self):
-        expected_beh = ["Isolation Forest", "One-Class SVM", "Local Outlier Factor", "Autoencoder"]
-        for m in expected_beh:
-            self.assertIn(m, anomaly_classifier_manager.behavioral_models, f"Behavioral model {m} must be loaded.")
-
-    def test_text_metrics_integrity(self):
-        metrics = anomaly_classifier_manager.metrics
-        self.assertGreaterEqual(len(metrics), 4, "Metrics should contain all 4 text models.")
-        for name, m in metrics.items():
-            self.assertIn("accuracy", m)
-            self.assertIn("precision", m)
-            self.assertIn("recall", m)
-            self.assertIn("f1_score", m)
-            self.assertGreater(m["accuracy"], 0.8, f"{name} accuracy should be > 80%.")
-
-    def test_predict_single_text(self):
-        suspicious_text = "URGENT: Transfer company funds to personal offshore account immediately."
-        res = anomaly_classifier_manager.predict_single(suspicious_text, model_name="Random Forest")
-        self.assertIn("is_anomaly", res)
-        self.assertIn("confidence", res)
-        self.assertIn("anomaly_risk", res)
-        self.assertIn("detected_keywords", res)
-
-    def test_predict_all_text_models(self):
-        normal_text = "Hi team, please find attached the agenda for tomorrow's sprint retrospective."
-        results = anomaly_classifier_manager.predict_all_models(normal_text)
-        self.assertEqual(len(results), 4, "Should return results for all 4 text models.")
-        for name, r in results.items():
-            self.assertIn("is_anomaly", r)
-            self.assertIn("confidence", r)
-
-    def test_predict_behavioral_single(self):
-        sample_features = {
-            "hour": 23.0,
-            "body_length": 5000.0,
-            "subject_length": 120.0,
-            "sender_email_count": 800.0,
-            "sender_unique_recipients": 95.0,
-            "sender_unique_topics": 8.0,
-            "recipient_email_count": 10.0
-        }
-        res = anomaly_classifier_manager.predict_behavioral_single(sample_features)
-        self.assertIn("model_votes", res)
-        self.assertIn("anomalies_flagged", res)
-        self.assertIn("consensus_anomaly", res)
-        self.assertIsInstance(res["model_votes"], dict)
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_short_archives_leave_model_evaluation_unavailable(self):
+        result = evaluate_archive(self.df.head(30))
+        self.assertFalse(result.metrics)
+        self.assertTrue(result.alerts.empty)
+        self.assertIn("each time partition", result.status)

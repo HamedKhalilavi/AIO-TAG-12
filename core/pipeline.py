@@ -1,157 +1,86 @@
-import time
+from time import perf_counter
+
 import pandas as pd
-from typing import Dict, Any, List, Optional, Callable
 
-from core.data_loader import load_dataset
-from core.text_processing import clean_email_text
-from core.entity_extraction import extract_entities
-from core.embeddings_similarity import SemanticEmbeddingEngine
-from core.topic_discovery import TopicDiscoveryEngine
-from core.communication_graph import CommunicationGraphEngine
 from core.anomaly_detection import AnomalyDetectionEngine
+from core.communication_graph import CommunicationGraphEngine
+from core.data_loader import load_dataset, normalize_archive, validate_source
+from core.departments import (
+    ENRON_DIRECTORY, ENRON_DIRECTORY_SOURCE, analyze_departments, read_department_directory,
+)
+from core.embeddings_similarity import SemanticEmbeddingEngine
 from core.hidden_connections import HiddenConnectionsEngine
+from core.text_processing import clean_email_text
+from core.topic_discovery import TopicDiscoveryEngine
 
-PIPELINE_STAGES = [
-    {"id": "archive", "name": "Email Archive", "icon": "database", "desc": "Ingest and validate email repository"},
-    {"id": "extraction", "name": "Data Extraction", "icon": "file-text", "desc": "Parse message headers, timestamps, and bodies"},
-    {"id": "text_proc", "name": "Text Processing", "icon": "settings", "desc": "Clean noise, strip quotes, remove stopwords"},
-    {"id": "entity_ext", "name": "Entity Extraction", "icon": "user-check", "desc": "Identify people, departments, projects, and domains"},
-    {"id": "embedding", "name": "Embedding & Similarity", "icon": "share-2", "desc": "Generate semantic vectors and similarity matrices"},
-    {"id": "topic_disc", "name": "Topic Discovery", "icon": "tag", "desc": "Extract LDA latent themes and distributions"},
-    {"id": "comm_graph", "name": "Communication Graph", "icon": "git-pull-request", "desc": "Construct NetworkX interaction graph and centralities"},
-    {"id": "anomaly_det", "name": "Anomaly Detection", "icon": "alert-triangle", "desc": "Detect volume spikes, off-hours, and risk patterns"},
-    {"id": "hidden_conn", "name": "Hidden Connections", "icon": "lightbulb", "desc": "Discover indirect bridges, backchannels, and mentorship"}
-]
 
 class PipelineResults:
     def __init__(self):
-        self.dataset_name: str = ""
-        self.total_emails: int = 0
-        self.total_people: int = 0
-        self.total_topics: int = 0
-        self.total_links: int = 0
-        self.df: Optional[pd.DataFrame] = None
-        self.embedding_engine: Optional[SemanticEmbeddingEngine] = None
-        self.topic_engine: Optional[TopicDiscoveryEngine] = None
-        self.graph_engine: Optional[CommunicationGraphEngine] = None
-        self.anomaly_engine: Optional[AnomalyDetectionEngine] = None
-        self.hidden_engine: Optional[HiddenConnectionsEngine] = None
-        self.stage_timings: Dict[str, float] = {}
-        self.stage_status: Dict[str, str] = {s["id"]: "Pending" for s in PIPELINE_STAGES}
+        self.dataset_name = ""
+        self.df = None
+        self.total_emails = 0
+        self.total_people = 0
+        self.total_links = 0
+        self.total_topics = 0
+        self.embedding_engine = SemanticEmbeddingEngine(n_components=32)
+        self.topic_engine = TopicDiscoveryEngine()
+        self.graph_engine = CommunicationGraphEngine()
+        self.anomaly_engine = AnomalyDetectionEngine()
+        self.hidden_engine = HiddenConnectionsEngine()
+        self.stage_timings = {}
+        self.departments = None
+
+    def attach_department_directory(self, directory: pd.DataFrame, source: str) -> None:
+        coverage = analyze_departments(self.df, directory, source)
+        self.df["sender_department"] = coverage.sender_departments
+        self.departments = coverage
+
 
 class EmailIntelligencePipeline:
-    """
-    Executes the 9-stage Email Analysis Pipeline defined in Challenge 8.
-    """
-    def __init__(self):
-        self.results = PipelineResults()
-
     def run_full_pipeline(
         self,
-        dataset_choice: str = "enterprise_phoenix",
-        custom_df: Optional[pd.DataFrame] = None,
-        sample_size: Optional[int] = None,
-        progress_callback: Optional[Callable[[str, int, str], None]] = None
+        dataset_choice: str = "enron_subset",
+        custom_df: pd.DataFrame | None = None,
+        sample_size: int | None = None,
+        progress_callback=None,
     ) -> PipelineResults:
-        """
-        Executes all 9 stages in sequence.
-        """
-        self.results = PipelineResults()
-        self.results.dataset_name = dataset_choice
+        if sample_size is not None and sample_size < 1:
+            raise ValueError("Sample size must be at least one message.")
+        result = PipelineResults()
+        result.dataset_name = dataset_choice
 
-        # Stage 1: Email Archive Ingestion
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("archive", 10, "Ingesting email repository...")
-        if custom_df is not None:
-            df = custom_df.copy()
-        else:
-            df = load_dataset(dataset_choice, sample_size=sample_size)
-        self.results.df = df
-        self.results.total_emails = len(df)
-        self.results.stage_timings["archive"] = round(time.time() - t0, 3)
-        self.results.stage_status["archive"] = "Done"
+        def run_stage(name, progress, operation):
+            if progress_callback:
+                progress_callback(name, progress, name)
+            start = perf_counter()
+            value = operation()
+            result.stage_timings[name] = round(perf_counter() - start, 3)
+            return value
 
-        # Stage 2: Data Extraction
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("extraction", 20, "Extracting structured message attributes...")
-        if "clean_body" not in df.columns:
-            df["clean_body"] = df["body"].fillna("").astype(str)
-        if "subject_and_body" not in df.columns:
-            df["subject_and_body"] = df["subject"].fillna("") + " " + df["clean_body"]
-        self.results.stage_timings["extraction"] = round(time.time() - t0, 3)
-        self.results.stage_status["extraction"] = "Done"
+        def load():
+            if custom_df is None:
+                return load_dataset(dataset_choice, sample_size)
+            validate_source(dataset_choice)
+            df = normalize_archive(custom_df)
+            return df if sample_size is None else df.head(sample_size).copy()
 
-        # Stage 3: Text Processing
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("text_proc", 35, "Cleaning noise, quotation headers, and stopwords...")
-        # Process sample or full text
-        df["cleaned_text"] = df["clean_body"].apply(clean_email_text)
-        self.results.stage_timings["text_proc"] = round(time.time() - t0, 3)
-        self.results.stage_status["text_proc"] = "Done"
+        df = run_stage("Validate archive", 10, load)
+        result.df = df
+        result.total_emails = len(df)
+        if dataset_choice == "enron_subset" and custom_df is None:
+            result.attach_department_directory(
+                read_department_directory(ENRON_DIRECTORY, ENRON_DIRECTORY.name), ENRON_DIRECTORY_SOURCE
+            )
+        df["clean_body"] = run_stage("Clean email text", 25, lambda: df["body"].map(clean_email_text))
+        df["subject_and_body"] = df["subject"] + " " + df["clean_body"]
+        run_stage("Index related emails", 42, lambda: result.embedding_engine.fit_transform(df))
+        df["topic"], topics = run_stage("Discover topics", 55, lambda: result.topic_engine.fit_discover(df))
+        result.total_topics = len(topics)
+        graph = result.graph_engine
+        run_stage("Build communication graph", 75, lambda: graph.build_graph(df))
+        result.total_people = graph.total_people
+        result.total_links = graph.total_links
+        run_stage("Evaluate anomaly models", 90, lambda: result.anomaly_engine.detect_anomalies(df))
+        run_stage("Find indirect connections", 99, lambda: result.hidden_engine.discover_connections(df))
 
-        # Stage 4: Entity Extraction
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("entity_ext", 50, "Extracting people, roles, departments, and entities...")
-        # Entity enrichment
-        entities_list = [extract_entities(row) for _, row in df.head(100).iterrows()]
-        self.results.stage_timings["entity_ext"] = round(time.time() - t0, 3)
-        self.results.stage_status["entity_ext"] = "Done"
-
-        # Stage 5: Embedding & Similarity
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("embedding", 65, "Generating TF-IDF + SVD semantic embeddings...")
-        emb_engine = SemanticEmbeddingEngine(n_components=32)
-        emb_engine.fit_transform(df)
-        self.results.embedding_engine = emb_engine
-        self.results.stage_timings["embedding"] = round(time.time() - t0, 3)
-        self.results.stage_status["embedding"] = "Done"
-
-        # Stage 6: Topic Discovery
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("topic_disc", 75, "Discovering LDA topics and recurring themes...")
-        topic_engine = TopicDiscoveryEngine(n_topics=8)
-        topic_engine.fit_discover(df)
-        self.results.topic_engine = topic_engine
-        self.results.total_topics = len(topic_engine.topic_summary)
-        self.results.stage_timings["topic_disc"] = round(time.time() - t0, 3)
-        self.results.stage_status["topic_disc"] = "Done"
-
-        # Stage 7: Communication Graph
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("comm_graph", 85, "Constructing communication interaction network...")
-        graph_engine = CommunicationGraphEngine()
-        graph_engine.build_graph(df)
-        self.results.graph_engine = graph_engine
-        self.results.total_people = len(graph_engine.G.nodes)
-        self.results.total_links = len(graph_engine.G.edges)
-        self.results.stage_timings["comm_graph"] = round(time.time() - t0, 3)
-        self.results.stage_status["comm_graph"] = "Done"
-
-        # Stage 8: Anomaly Detection
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("anomaly_det", 93, "Scanning for behavioral and communication anomalies...")
-        anomaly_engine = AnomalyDetectionEngine()
-        anomaly_engine.detect_anomalies(df)
-        self.results.anomaly_engine = anomaly_engine
-        self.results.stage_timings["anomaly_det"] = round(time.time() - t0, 3)
-        self.results.stage_status["anomaly_det"] = "Done"
-
-        # Stage 9: Hidden Connections
-        t0 = time.time()
-        if progress_callback:
-            progress_callback("hidden_conn", 100, "Uncovering latent bridges and hidden patterns...")
-        hidden_engine = HiddenConnectionsEngine()
-        hidden_engine.discover_connections(df, graph_engine.G)
-        self.results.hidden_engine = hidden_engine
-        self.results.stage_timings["hidden_conn"] = round(time.time() - t0, 3)
-        self.results.stage_status["hidden_conn"] = "Results Ready"
-
-        return self.results
+        return result
